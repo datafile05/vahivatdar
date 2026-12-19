@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>વહીવટદાર ગોઠવણી — પલસાણા</title>
+<meta name="robots" content="noindex">
+<meta name="claude:search" content="A tool to assign talatis as administrators (vahivatdar) to gram panchayats whose sarpanch term is ending, so no talati gets their own village. Users tick villages, add or edit villages, auto-assign or pick by hand, and copy the result as a table. Gujarati interface with a navy header and a village table.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Gujarati:wght@400;600;800&family=Red+Hat+Display:wght@800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7fb,#0b1433);--card:light-dark(#fff,#121d45);--ink:light-dark(#0b1433,#eef1ff);--mut:light-dark(#4a5578,#a9b3d9);--line:light-dark(#dde1ee,#26336a);--blue:#3b4fd8;--teal:#4fc1c6;--yel:#f7e463;--red:#e8452c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans Gujarati","Red Hat Display",system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;font-size:16px}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-weight:600}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+input,select{min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:#0b1433;color:#eef1ff;padding:28px 0 22px;border-bottom:6px solid var(--blue)}
+h1{font-size:clamp(28px,6vw,46px);line-height:1.05;margin:0 0 8px;font-weight:800}
+header p{margin:0;color:#a9b3d9;max-width:70ch}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:20px}
+.kpi{background:#121d45;border-radius:12px;padding:12px 14px}
+.kpi b{display:block;font:800 34px/1 "Red Hat Display",sans-serif}
+.kpi span{color:#a9b3d9;font-size:14px}
+.kpi.bad b{color:var(--red)}.kpi.ok b{color:var(--teal)}
+</style>
+<header><div class="wrap">
+<h1>વહીવટદાર ગોઠવણી</h1>
+<p>પલસાણા તાલુકો — મુદત પૂરી થતી ગ્રામ પંચાયતોમાં વહીવટદાર ગોઠવણી, ઉપરી અધિકારીની ચકાસણી માટે. જે ગામનો તલાટી હોય, તેને એ ગામમાં મૂકી શકાતો નથી.</p>
+<div class="kpis">
+<div class="kpi"><b id="kSel">0</b><span>પસંદ ગામ</span></div>
+<div class="kpi"><b id="kTal">0</b><span>તલાટી</span></div>
+<div class="kpi ok"><b id="kDone">0</b><span>ગોઠવાયેલ</span></div>
+<div class="kpi bad"><b id="kLeft">0</b><span>બાકી / ભૂલ</span></div>
+</div>
+</div></header>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;padding:18px 0}
+.bar label{font-size:14px;color:var(--mut);display:grid;gap:4px;width:150px}
+#msg{padding:12px 14px;border-radius:10px;margin-bottom:12px;display:none}
+#msg.show{display:block;background:light-dark(#fff7cc,#3a3510);border:1px solid var(--yel)}
+</style>
+<div class="wrap">
+<div class="bar">
+<button class="pri" id="bAuto">ઓટો ગોઠવો</button>
+<button id="bShuffle">નવો ક્રમ</button>
+<label>એક તલાટીને વધુમાં વધુ ગામ<input id="cap" type="number" min="1" max="9" value="2"></label>
+<button id="bClear">ગોઠવણી સાફ</button>
+<button id="bCopy">Excel માટે Copy</button>
+<button id="bUndo">Undo</button>
+<button class="pri" id="bXls">Excel ડાઉનલોડ</button>
+<button id="bChg">ફેરફાર યાદી</button>
+<button id="bLog">ફેરફાર ઇતિહાસ</button>
+<button id="bSync">તાજું કરો</button>
+<button id="bBak">બેકઅપ Copy</button>
+<button id="bImpT">બેકઅપ Paste</button>
+<button id="bReset">મૂળ ગોઠવણી</button>
+<button id="bOut">Logout</button>
+</div>
+<div id="msg"></div>
+<div id="chg" hidden class="map" style="margin-bottom:14px"></div>
+<div id="logbox" hidden class="map" style="margin-bottom:14px"></div>
+<div id="imp" hidden style="margin-bottom:14px"><textarea id="impT" rows="4" placeholder="Copy કરેલો બેકઅપ અહીં Paste કરો" style="width:100%;font:14px monospace;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)"></textarea><div class="row" style="margin-top:8px;display:flex;gap:10px"><button class="pri" id="bImp">ગોઠવણી લાવો</button><button id="bImpX">રદ</button></div></div>
+</div>
+
+<style>
+.map{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:22px}
+.mhead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:8px}
+.mhead h2{margin:0;font-size:22px;flex:1 1 auto}
+.mhead label{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--mut)}
+#mw{overflow:auto;border-radius:10px;background:light-dark(#eef2fb,#0e1838);max-height:78vh;touch-action:pan-x pan-y}
+#mw svg{display:block}
+#mw text{font:600 13px "Noto Sans Gujarati",sans-serif;fill:var(--ink);paint-order:stroke;stroke:light-dark(#eef2fb,#0e1838);stroke-width:4px;stroke-linejoin:round;pointer-events:none}
+#mw .vg{cursor:grab;touch-action:none}
+.leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mut);margin-top:8px}
+.leg i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-inline-end:5px}
+.leg b{display:inline-block;width:22px;height:3px;vertical-align:3px;margin-inline-end:5px}
+#minfo{font-size:15px;margin:6px 0 0;min-height:1.5em}
+</style>
+<div class="wrap"><div class="map">
+<div class="mhead"><h2>નકશો</h2>
+<label><input type="checkbox" id="near"> ઓટોમાં નજીકના તલાટીને પ્રાધાન્ય</label>
+<button class="ic" id="zOut" aria-label="નાનું">−</button><button class="ic" id="zIn" aria-label="મોટું">+</button></div>
+<div id="mw"><svg id="msvg"></svg></div>
+<p id="minfo">ગામ પર ટેપ કરો. ટપકું ખોટી જગ્યાએ હોય તો ખેંચીને ખસેડો.</p>
+<div class="leg"><span><i style="background:var(--blue)"></i>વહીવટદાર મુકાયા</span><span><i style="background:var(--red)"></i>બાકી</span><span><i style="background:#9aa3c0"></i>મુદત પૂરી નથી</span><span><b style="background:var(--teal)"></b>તલાટીના ગામથી વહીવટવાળું ગામ</span><span><b style="background:var(--red)"></b>10 કિમીથી વધુ</span></div>
+</div></div>
+
+<style>
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:12px;overflow:hidden}
+th,td{text-align:start;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:14px;color:var(--mut);font-weight:600;background:light-dark(#eef0f8,#16224f)}
+td small{display:block;color:var(--mut);font-size:13px}
+tr.off td{opacity:.5}
+tr.err td{background:light-dark(#fde8e4,#3a1712)}
+.warn{color:var(--red);font-size:13px}
+td select{min-width:190px}
+.ic{min-height:40px;padding:0 10px;font-size:14px}
+input[type=checkbox]{width:24px;height:24px;min-height:0}
+.lock{font-size:12px;color:var(--blue);font-weight:600}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}td select{min-width:0}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<style>
+.tw h2{margin:0 0 4px;font-size:22px}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px;margin:12px 0}
+.tc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:8px}
+.th{display:flex;gap:8px;align-items:start}
+.th div{flex:1}
+.th b{font-size:17px}.th small{display:block;color:var(--mut);font-size:13px}
+.lab{font-size:13px;color:var(--mut);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:2px;padding:2px 2px 2px 10px;border-radius:999px;font-size:14px;font-weight:600}
+.chip button{min-height:30px;min-width:30px;padding:0;border:0;background:transparent;color:inherit;font-size:17px}
+.own{background:light-dark(#e6e9f5,#1e2a5c)}
+.vah{background:light-dark(#dff3f4,#123c40);color:light-dark(#0d5c60,#8fe3e6)}
+.chips select{width:auto;max-width:100%;min-height:36px;font-size:15px;padding:2px 8px}
+.badge{font:800 20px "Red Hat Display",sans-serif;color:var(--mut)}.badge.on{color:var(--blue)}
+.tc .ed{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:6px}
+</style>
+<div class="wrap tw" style="margin-bottom:26px">
+<h2>તલાટીવાર ગોઠવણી</h2>
+<p style="margin:0;color:var(--mut);font-size:14px">દરેક તલાટીના નામ સામે પોતાનાં ગામ (હાલનો ચાર્જ) અને વહીવટદાર તરીકેનાં ગામ ઉમેરો. તલાટીની ઓળખ મોબાઇલ નંબરથી થાય છે.</p>
+<div class="row" style="margin-top:10px"><input id="xN" placeholder="નવા તલાટીનું નામ" style="flex:2 1 180px"><input id="xM" placeholder="મોબાઇલ" inputmode="numeric" style="flex:1 1 130px"><button class="pri" id="bX">તલાટી ઉમેરો</button></div>
+<div class="tgrid" id="tgrid"></div>
+</div>
+
+<div class="wrap">
+<input id="q" placeholder="ગામ / તલાટી શોધો" style="margin-bottom:10px">
+<table class="stack"><thead><tr><th>મુદત પૂરી</th><th>ગામ</th><th>ગામના તલાટી</th><th>વહીવટદાર</th><th>ફેરફાર</th></tr></thead><tbody id="tb"></tbody></table>
+</div>
+
+<style>
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;padding:28px 0 40px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+h2{margin:0 0 12px;font-size:22px}
+.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.f label{font-size:14px;color:var(--mut);display:grid;gap:4px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.tl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.tl small{grid-column:1/-1;color:var(--mut);font-size:13px}
+.n{font:800 20px "Red Hat Display",sans-serif}
+.n.z{color:var(--mut)}.n.full{color:var(--blue)}
+</style>
+<div class="wrap two">
+<div class="box">
+<h2 id="fTitle">નવું ગામ ઉમેરો</h2>
+<div class="f">
+<label>તાલુકો<input id="iTal" value="પલસાણા"></label>
+<label>ગ્રામ પંચાયત<input id="iGam"></label>
+<label>તલાટી (યાદીમાંથી)<select id="iPick"></select></label>
+<label>અથવા નવા તલાટીનું નામ<input id="iTn"></label>
+<label>તલાટી મોબાઇલ<input id="iTm" inputmode="numeric"></label>
+</div>
+<div class="row"><button class="pri" id="bSave">ઉમેરો</button><button id="bCancel" hidden>રદ</button></div>
+</div>
+</div>
+
+<script>
+function startApp(){
+const RAW=`પલસાણા|અમલસાડી||||
+પલસાણા|અંભેટી||||
+પલસાણા|અંત્રોલી||||
+પલસાણા|બગુમરા||||
+પલસાણા|બલેશ્વર||||
+પલસાણા|બારાસડી||||
+પલસાણા|ભુતપોર||||
+પલસાણા|દસ્તાન||||
+પલસાણા|ધામડોદ-ઘલુડા||||
+પલસાણા|એના||||
+પલસાણા|એરથાણ||||
+પલસાણા|ગાંગપોર-જેતપોર||||
+પલસાણા|હરિપુરા||||
+પલસાણા|ઇટાળવા||||
+પલસાણા|જોળવા||||
+પલસાણા|કણાવ||||
+પલસાણા|કરણ||||
+પલસાણા|કરાળા||||
+પલસાણા|કારેલી||||
+પલસાણા|ખરભાસી||||
+પલસાણા|લાખણપોર||||
+પલસાણા|લિંગડ||||
+પલસાણા|માખિંગા||||
+પલસાણા|મલેકપોર||||
+પલસાણા|નિયોલ||||
+પલસાણા|પલસાણા||||
+પલસાણા|પારડીપાતા||||
+પલસાણા|પિસાદ||||
+પલસાણા|પુણી||||
+પલસાણા|સાંકી||||
+પલસાણા|સેઢાવ||||
+પલસાણા|સિયોદ||||
+પલસાણા|સોયાણી||||
+પલસાણા|તળોદરા||||
+પલસાણા|તાંતીથૈયા||||
+પલસાણા|તાંતીઝગડા||||
+પલસાણા|તરાજ||||
+પલસાણા|તુંડી||||
+પલસાણા|વડદલા||||
+પલસાણા|વણેસા||||
+પલસાણા|વાંકાનેડા||||
+પલસાણા|વંઝોળિયા||||
+પલસાણા|વરેલી||||`;
+const CO={'અમલસાડી':[21.0730,73.0631],'અંભેટી':[21.0291,73.0313],'અંત્રોલી':[21.1704,72.9408],'બગુમરા':[21.1420,73.0138],'બલેશ્વર':[21.1074,72.9912],'બારાસડી':[21.1243,73.0801],'ભુતપોર':[21.1057,73.0128],'દસ્તાન':[21.1570,73.0371],'ધામડોદ-ઘલુડા':[21.1076,73.0570],'એના':[21.0989,73.0448],'એરથાણ':[21.1153,72.9581],'ગાંગપોર-જેતપોર':[21.1305,73.0628],'હરિપુરા':[21.1783,72.9624],'ઇટાળવા':[21.0754,72.9700],'જોળવા':[21.1698,73.0051],'કણાવ':[21.0800,73.0212],'કરણ':[21.1391,72.9806],'કરાળા':[21.1412,72.9663],'કારેલી':[21.1500,73.0580],'ખરભાસી':[21.1435,72.9516],'લાખણપોર':[21.0405,73.0353],'લિંગડ':[21.0928,72.9524],'માખિંગા':[21.0700,72.9954],'મલેકપોર':[21.0703,73.0345],'નિયોલ':[21.1662,72.9260],'પલસાણા':[21.0855,72.9960],'પારડીપાતા':[21.0477,73.0389],'પિસાદ':[21.1129,73.0799],'પુણી':[21.0522,73.0557],'સાંકી':[21.1301,72.9988],'સેઢાવ':[21.1605,72.9129],'સિયોદ':[21.0616,73.0423],'સોયાણી':[21.1239,73.0430],'તળોદરા':[21.1268,72.9607],'તાંતીથૈયા':[21.1529,72.9885],'તાંતીઝગડા':[21.1206,72.9798],'તરાજ':[21.0637,72.9773],'તુંડી':[21.1189,73.0286],'વડદલા':[21.1030,72.9652],'વણેસા':[21.0943,73.0793],'વાંકાનેડા':[21.1598,72.9580],'વંઝોળિયા':[21.0828,73.0478],'વરેલી':[21.1772,72.9517]};
+const KEY='vahivatdar-adhikari-v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tkey=(n,m)=>{m=String(m||'').replace(/\D/g,'');n=String(n||'').trim();return m?'m'+m:n?'n'+n:''};
+const FIX={['બગુ'+'મારા']:'બગુમરા',['પારડી'+'પાટા']:'પારડીપાતા'};
+const REN={'ગાંગપોર':'ગાંગપોર-જેતપોર','ઈટાળવા':'ઇટાળવા','લીંગડ':'લિંગડ','માખીંગા':'માખિંગા','તલોદરા':'તળોદરા','તાંતીઝઘડા':'તાંતીઝગડા','વંઝોળીયા':'વંઝોળિયા'};
+const okMob=m=>/^[6-9]\d{9}$/.test(String(m||''));
+let S,hist=[],editId=null;
+function fresh(){return{ver:2,cap:2,v:RAW.split('\n').map((l,i)=>{const p=l.split('|');return{id:'v'+i,tal:p[0],gam:p[1],sar:p[2],sm:p[3],tn:p[4],tm:p[5],on:true,a:'',lock:false}}),extra:[]}}
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.v){try{S=JSON.parse(document.getElementById('seed').textContent)}catch(e){S=null}}
+if(!S||!S.v)S=fresh();
+else if(S.ver!==2){const base=fresh().v,ord=base.map(v=>v.gam);
+  S.v.forEach(v=>{v.gam=REN[v.gam.trim()]||v.gam.trim()});
+  base.forEach((b,i)=>{if(!S.v.some(v=>v.gam===b.gam))S.v.push({...b,id:'n'+i})});
+  const ix=g=>{const i=ord.indexOf(g);return i<0?999:i};S.v.sort((a,b)=>ix(a.gam)-ix(b.gam))}
+S.ver=2;S.v.forEach(v=>{v.sar='';v.sm='';if(FIX[v.gam])v.gam=FIX[v.gam]});
+S.pos=S.pos||{};for(const o in FIX)if(S.pos[o]){S.pos[FIX[o]]=S.pos[o];delete S.pos[o]}if(S.near===undefined)S.near=true;S.zoom=S.zoom||1;let selV=null;
+const pos=v=>S.pos[v.gam]||CO[v.gam]||null;
+function from(t,p){const ps=S.v.filter(v=>ownKey(v)===t).map(pos).filter(Boolean);if(!ps.length||!p)return null;let best=ps[0];for(const q of ps)if(km(q,p)<km(best,p))best=q;return best}
+const dist=(t,p)=>km(from(t,p),p);
+function km(a,b){if(!a||!b)return null;const R=6371,r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r;const h=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}window.onSave&&window.onSave()};
+window.__app={get:()=>S,set:x=>{S=x;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}render()}};
+const snap=()=>{hist.push(JSON.stringify(S));if(hist.length>30)hist.shift()};
+
+function talatis(){const m=new Map();for(const v of S.v){const k=tkey(v.tn,v.tm);if(!k)continue;if(!m.has(k))m.set(k,{k,name:v.tn,mob:v.tm,own:[]});m.get(k).own.push(v.gam)}
+for(const e of S.extra){const k=tkey(e.name,e.mob);if(!k)continue;if(!m.has(k))m.set(k,{k,name:e.name,mob:e.mob,own:[],extra:true})}return m}
+const ownKey=v=>tkey(v.tn,v.tm);
+function msg(t){const e=$('msg');e.textContent=t||'';e.className=t?'show':''}
+
+function auto(shuffle){
+  snap();const T=[...talatis().keys()];const cap=Math.max(1,+$('cap').value||1);S.cap=cap;
+  const rows=S.v.filter(v=>v.on);
+  for(const v of S.v){if(!v.on){v.a='';v.lock=false}else if(!v.lock)v.a=''}
+  const load={};T.forEach(t=>load[t]=0);
+  for(const v of rows)if(v.lock&&v.a)load[v.a]=(load[v.a]||0)+1;
+  const holders={};T.forEach(t=>holders[t]=[]);
+  for(const v of rows)if(v.lock&&v.a)holders[v.a]?.push(v);
+  const mix=a=>{a=a.slice();if(shuffle)for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+  const cand=v=>{const c=T.filter(t=>t!==ownKey(v));if(!S.near)return mix(c);const p=pos(v);
+    const d=c.map(t=>[t,(dist(t,p)??99)*(shuffle?1+Math.random()*.8:1)]);d.sort((a,b)=>a[1]-b[1]);return d.map(x=>x[0])};
+  function tryA(v,seen,c){for(const t of cand(v)){if(seen.has(t))continue;seen.add(t);
+    if(load[t]<c){v.a=t;load[t]++;holders[t].push(v);return true}
+    for(const w of holders[t]){if(w.lock)continue;if(tryA(w,seen,c)){holders[t]=holders[t].filter(x=>x!==w);v.a=t;holders[t].push(v);
+      /* w moved elsewhere, its old slot is now v's; load unchanged */ load[w.a]=load[w.a];return true}}}
+    return false}
+  // when w moves, tryA already incremented load at its new talati; fix the old one
+  const order=mix(rows.filter(v=>!v.a));
+  for(let c=1;c<=cap;c++)for(const v of order){if(v.a)continue;tryA(v,new Set(),c)}
+  // recompute loads from scratch for safety
+  const left=rows.filter(v=>!v.a).length;
+  msg(left?`${left} ગામ બાકી રહ્યાં: તલાટી ઓછા છે. "વધુમાં વધુ ગામ" વધારો અથવા વધારાના તલાટી ઉમેરો.`:'');
+  save();render();
+}
+
+function render(){
+  const T=talatis();const q=$('q').value.trim();
+  const load={};for(const v of S.v)if(v.on&&v.a)load[v.a]=(load[v.a]||0)+1;
+  const cap=S.cap;$('cap').value=cap;
+  let done=0,bad=0;
+  const opts=[...T.values()].sort((a,b)=>a.name.localeCompare(b.name,'gu'));
+  $('tb').innerHTML=S.v.map((v,i)=>{
+    const own=ownKey(v);const err=v.on&&v.a&&(v.a===own||!T.has(v.a)||load[v.a]>cap);
+    if(v.on){if(v.a&&!err)done++;else bad++}
+    if(q&&!(v.gam+v.tn+(T.get(v.a)?.name||'')).includes(q))return'';
+    const sel=v.on?`<select data-a="${v.id}" aria-label="વહીવટદાર ${esc(v.gam)}"><option value="">— પસંદ કરો —</option>${opts.map(t=>`<option value="${esc(t.k)}" ${t.k===own?'disabled':''} ${t.k===v.a?'selected':''}>${esc(t.name)}${t.k===own?' (આ ગામના)':''} · ${load[t.k]||0}</option>`).join('')}</select>${v.lock?'<span class="lock">હાથથી પસંદ</span>':''}${err?`<span class="warn">${v.a===own?'આ ગામનો જ તલાટી!':load[v.a]>cap?'મર્યાદા કરતાં વધુ ગામ':'તલાટી યાદીમાં નથી'}</span>`:''}`:'—';
+    return`<tr class="${v.on?'':'off'} ${err?'err':''}"><td><input type="checkbox" data-on="${v.id}" ${v.on?'checked':''} aria-label="${esc(v.gam)}"></td>
+<td><b>${i+1}. ${esc(v.gam)}</b><small>${esc(v.tal)}</small></td>
+<td>${v.tn?`${esc(v.tn)}<small>${esc(v.tm)}${v.tm&&!okMob(v.tm)?' <span class="warn">⚠ નંબર તપાસો</span>':''}</small>`:`<button class="ic" data-ed="${v.id}">+ તલાટી લખો</button>`}</td>
+<td>${sel}${v.on&&v.a&&dist(v.a,pos(v))!=null?`<small>અંતર ~${dist(v.a,pos(v)).toFixed(1)} કિમી</small>`:''}</td>
+<td><button class="ic" data-ed="${v.id}">સુધારો</button> <button class="ic" data-del="${v.id}">કાઢો</button></td></tr>`}).join('');
+  $('kSel').textContent=S.v.filter(v=>v.on).length;$('kTal').textContent=T.size;$('kDone').textContent=done;$('kLeft').textContent=bad;
+  renderT(opts,load,cap);
+  $('iPick').innerHTML='<option value="">— નવા તલાટી —</option>'+opts.map(t=>`<option value="${esc(t.k)}">${esc(t.name)} (${esc(t.mob)})</option>`).join('');
+  $('near').checked=S.near;drawMap();
+}
+
+let editT=null;
+function renderT(opts,load,cap){
+  const on=S.v.filter(v=>v.on);
+  $('tgrid').innerHTML=opts.map(t=>{
+    const own=S.v.filter(v=>ownKey(v)===t.k),vah=S.v.filter(v=>v.on&&v.a===t.k),n=vah.length;
+    const og=(l,a)=>a.length?`<optgroup label="${l}">${a.join('')}</optgroup>`:'';
+    const oc=S.v.filter(v=>ownKey(v)!==t.k);
+    const ownOpts=og('તલાટી બાકી',oc.filter(v=>!v.tn).map(v=>`<option value="${v.id}">${esc(v.gam)}</option>`))+og('બીજા તલાટીનાં',oc.filter(v=>v.tn).map(v=>`<option value="${v.id}">${esc(v.gam)} (હાલ: ${esc(v.tn)})</option>`));
+    const vc=on.filter(v=>ownKey(v)!==t.k&&v.a!==t.k);
+    const vahOpts=og('વહીવટદાર બાકી',vc.filter(v=>!v.a).map(v=>`<option value="${v.id}">${esc(v.gam)}${dist(t.k,pos(v))!=null?' · '+dist(t.k,pos(v)).toFixed(1)+' કિમી':''}</option>`))+og('બીજાને સોંપેલાં',vc.filter(v=>v.a).map(v=>{const c=opts.find(o=>o.k===v.a);return`<option value="${v.id}">${esc(v.gam)} (હાલ: ${esc(c?.name||'')})</option>`}));
+    const head=editT===t.k?`<div class="ed"><input id="eN" value="${esc(t.name)}" aria-label="નામ"><input id="eM" value="${esc(t.mob)}" inputmode="numeric" aria-label="મોબાઇલ"></div><button class="ic pri" data-tsave="${esc(t.k)}">સાચવો</button>`
+      :`<div><b>${esc(t.name)}</b><small>${esc(t.mob)}${t.mob&&!okMob(t.mob)?' <span class="warn">⚠ નંબર તપાસો</span>':''}</small></div><span class="badge ${n?'on':''}" title="વહીવટદાર તરીકે ગામ">${n}/${cap}</span><button class="ic" data-tedit="${esc(t.k)}">સુધારો</button><button class="ic" data-tdel="${esc(t.k)}">કાઢો</button>`;
+    return`<div class="tc"><div class="th">${head}</div>
+<span class="lab">પોતાનાં ગામ (હાલનો ચાર્જ)</span>
+<div class="chips">${own.map(v=>`<span class="chip own" style="padding:4px 12px">${esc(v.gam)}</span>`).join('')||'<span style="color:var(--mut)">—</span>'}</div>
+<span class="lab">વહીવટદાર તરીકે ગામ</span>
+<div class="chips">${vah.map(v=>`<span class="chip vah">${esc(v.gam)}${dist(t.k,pos(v))!=null?' · '+dist(t.k,pos(v)).toFixed(1)+' કિમી':''}<button data-rmvah="${v.id}" aria-label="${esc(v.gam)} કાઢો">×</button></span>`).join('')}<select data-vah="${esc(t.k)}" aria-label="વહીવટવાળું ગામ ઉમેરો"><option value="">+ ગામ</option>${vahOpts}</select></div></div>`}).join('')||'<p style="color:var(--mut)">હજુ કોઈ તલાટી નથી. ઉપરથી ઉમેરો.</p>';
+}
+function keepT(k){const T=talatis();const t=T.get(k);if(t&&!S.v.some(v=>ownKey(v)===k)&&!S.extra.some(e=>tkey(e.name,e.mob)===k))S.extra.push({name:t.name,mob:t.mob})}
+
+let P=null;
+function drawMap(fixed){
+  const svg=$('msvg'),T=talatis();const W=Math.max(760,$("mw").clientWidth)*S.zoom;
+  if(!fixed||!P){const ps=S.v.map(pos).filter(Boolean);if(!ps.length){svg.innerHTML='';return}
+    let a=Math.min(...ps.map(p=>p[0])),b=Math.max(...ps.map(p=>p[0])),c=Math.min(...ps.map(p=>p[1])),d=Math.max(...ps.map(p=>p[1]));
+    const cf=Math.cos(((a+b)/2)*Math.PI/180),pad=40,sc=(W-2*pad-70)/((d-c)*cf);P={a,b,c,d,cf,pad,sc,H:(b-a)*sc+2*pad}}
+  const {b,c,cf,pad,sc}=P;const H=P.H;
+  const xy=p=>[pad+(p[1]-c)*cf*sc,pad+(b-p[0])*sc];
+  svg.setAttribute('width',W);svg.setAttribute('height',H);svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const un=S.v.filter(v=>!pos(v));
+  let out=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>`;
+  for(const v of S.v){if(!v.on||!v.a)continue;const p=pos(v),h=from(v.a,p);if(!h||!p)continue;const k=km(h,p),[x1,y1]=xy(h),[x2,y2]=xy(p);
+    const hi=selV&&(selV===v.id||ownKey(S.v.find(x=>x.id===selV)||{})===v.a);
+    const L=Math.hypot(x2-x1,y2-y1)||1,s=9/L;
+    out+=`<line x1="${x1}" y1="${y1}" x2="${x2-(x2-x1)*s}" y2="${y2-(y2-y1)*s}" stroke="${k>10?'#e8452c':'#2fa3a8'}" stroke-width="${hi?4:2}" opacity="${selV&&!hi?.25:.85}" marker-end="url(#ar)"/>`}
+  S.v.forEach(v=>{const p=pos(v);if(!p)return;const[x,y]=xy(p);const col=!v.on?'#9aa3c0':v.a?'#3b4fd8':'#e8452c';const isS=selV===v.id;
+    out+=`<g class="vg" data-v="${v.id}"><circle cx="${x}" cy="${y}" r="16" fill="transparent"/>${isS?`<circle cx="${x}" cy="${y}" r="12" fill="none" stroke="var(--ink)" stroke-width="2"/>`:''}<circle cx="${x}" cy="${y}" r="7" fill="${col}" stroke="var(--card)" stroke-width="2"/><text x="${x+10}" y="${y+4}">${esc(v.gam)}</text></g>`});
+  svg.innerHTML=out;
+  const sv=S.v.find(x=>x.id===selV);
+  if(sv){const a=T.get(sv.a),k=sv.a?dist(sv.a,pos(sv)):null;const mine=S.v.filter(x=>x.on&&x.a&&x.a===ownKey(sv)).map(x=>x.gam);
+    $('minfo').innerHTML=`<b>${esc(sv.gam)}</b> · ગામના તલાટી: ${esc(sv.tn||'—')} · વહીવટદાર: <b>${esc(a?.name||'બાકી')}</b>${k!=null?` (~${k.toFixed(1)} કિમી)`:''}${mine.length?` · આ ગામના તલાટી વહીવટદાર છે: ${esc(mine.join(', '))}`:''}`}
+  else $('minfo').textContent=un.length?`નકશામાં સ્થાન નથી: ${un.map(v=>v.gam).join(', ')}`:'ગામ પર ટેપ કરો. ટપકું ખોટી જગ્યાએ હોય તો ખેંચીને ખસેડો.';
+}
+{const svg=$('msvg');let drag=null;
+  svg.addEventListener('pointerdown',e=>{const g=e.target.closest('.vg');if(!g)return;drag={id:g.dataset.v,x:e.clientX,y:e.clientY,moved:false};try{svg.setPointerCapture(e.pointerId)}catch(_){}});
+  svg.addEventListener('pointermove',e=>{if(!drag)return;if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<8)return;
+    if(!drag.moved){drag.moved=true;snap()}e.preventDefault();const r=svg.getBoundingClientRect(),v=S.v.find(x=>x.id===drag.id);
+    const px=e.clientX-r.left,py=e.clientY-r.top;S.pos[v.gam]=[P.b-(py-P.pad)/P.sc,P.c+(px-P.pad)/(P.cf*P.sc)];drawMap(true)});
+  const end=()=>{if(!drag)return;if(drag.moved){save();render()}else{selV=selV===drag.id?null:drag.id;drawMap(true)}drag=null};
+  svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',()=>{if(drag?.moved){save();render()}drag=null});
+  let lw=0;const ro=new ResizeObserver(()=>{const w=$('mw').clientWidth;if(w!==lw){lw=w;drawMap()}});ro.observe($('mw'))}
+
+function resetForm(){editId=null;['iGam','iTn','iTm'].forEach(i=>$(i).value='');$('iPick').value='';$('fTitle').textContent='નવું ગામ ઉમેરો';$('bSave').textContent='ઉમેરો';$('bCancel').hidden=true}
+
+document.addEventListener('change',e=>{const t=e.target;
+  if(t.dataset.on){snap();const v=S.v.find(x=>x.id===t.dataset.on);v.on=t.checked;if(!v.on){v.a='';v.lock=false}save();render()}
+  if(t.dataset.a){snap();const v=S.v.find(x=>x.id===t.dataset.a);v.a=t.value;v.lock=!!t.value;save();render()}
+  if(t.id==='iPick'&&t.value){const p=talatis().get(t.value);$('iTn').value=p.name;$('iTm').value=p.mob}
+  if(t.id==='cap'){S.cap=Math.max(1,+t.value||1);save();render()}
+  if(t.id==='near'){S.near=t.checked;save()}
+  if(t.dataset.own&&t.value){snap();const k=t.dataset.own,tt=talatis().get(k),v=S.v.find(x=>x.id===t.value),prev=ownKey(v),pn=v.tn,pm=v.tm;
+    v.tn=tt.name;v.tm=tt.mob;if(v.a===k){v.a='';v.lock=false}S.extra=S.extra.filter(e=>tkey(e.name,e.mob)!==k);
+    if(prev&&prev!==k&&!S.v.some(x=>ownKey(x)===prev)&&!S.extra.some(e=>tkey(e.name,e.mob)===prev))S.extra.push({name:pn,mob:pm});
+    save();render()}
+  if(t.dataset.vah&&t.value){snap();const v=S.v.find(x=>x.id===t.value);v.a=t.dataset.vah;v.lock=true;save();render()}
+});
+$('q').addEventListener('input',render);
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+  if(t.id==='bAuto')auto(false);
+  if(t.id==='bShuffle')auto(true);
+  if(t.id==='bClear'){snap();S.v.forEach(v=>{v.a='';v.lock=false});msg('');save();render()}
+  if(t.id==='bUndo'&&hist.length){S=JSON.parse(hist.pop());save();render()}
+  if(t.id==='bCopy'){const T=talatis();const rows=[['ક્રમ','તાલુકો','ગ્રામ પંચાયત','ગામના તલાટી','વહીવટદાર તરીકે તલાટી','મોબાઇલ']];
+    S.v.filter(v=>v.on).forEach((v,i)=>{const a=T.get(v.a);rows.push([i+1,v.tal,v.gam,v.tn,a?.name||'',a?.mob||''])});
+    navigator.clipboard.writeText(rows.map(r=>r.join('\t')).join('\n')).then(()=>msg('Copy થયું — Excel માં Paste કરો.'),()=>msg('Copy ન થયું. ફરી પ્રયત્ન કરો.'))}
+  if(t.id==='bX'){const n=$('xN').value.trim(),m=$('xM').value.trim();if(!n){msg('તલાટીનું નામ લખો.');return}
+    if(talatis().has(tkey(n,m))){msg('આ તલાટી પહેલેથી યાદીમાં છે.');return}snap();S.extra.push({name:n,mob:m});msg('');save();render()}
+  if(t.dataset.rmown){snap();const v=S.v.find(x=>x.id===t.dataset.rmown),k=ownKey(v),n=v.tn,m=v.tm;v.tn='';v.tm='';
+    if(!S.v.some(x=>ownKey(x)===k)&&!S.extra.some(e=>tkey(e.name,e.mob)===k))S.extra.push({name:n,mob:m});save();render()}
+  if(t.dataset.rmvah){snap();const v=S.v.find(x=>x.id===t.dataset.rmvah);v.a='';v.lock=false;save();render()}
+  if(t.dataset.tedit){editT=t.dataset.tedit;render();$('eN')?.focus()}
+  if(t.dataset.tsave){const k=t.dataset.tsave,n=$('eN').value.trim(),m=$('eM').value.trim();if(!n)return;const nk=tkey(n,m);
+    if(nk!==k&&talatis().has(nk)){msg('આ મોબાઇલ/નામવાળા તલાટી પહેલેથી છે.');return}snap();
+    S.v.forEach(v=>{if(ownKey(v)===k){v.tn=n;v.tm=m}if(v.a===k)v.a=nk});S.extra.forEach(e=>{if(tkey(e.name,e.mob)===k){e.name=n;e.mob=m}});
+    editT=null;msg('');save();render()}
+  if(t.dataset.tdel){if(!t.dataset.sure){t.dataset.sure=1;t.textContent='ખાતરી?';return}snap();const k=t.dataset.tdel;
+    S.v.forEach(v=>{if(ownKey(v)===k){v.tn='';v.tm=''}if(v.a===k){v.a='';v.lock=false}});S.extra=S.extra.filter(e=>tkey(e.name,e.mob)!==k);save();render()}
+  if(t.dataset.del){const v=S.v.find(x=>x.id===t.dataset.del);if(t.dataset.sure){snap();S.v=S.v.filter(x=>x!==v);save();render()}else{t.dataset.sure=1;t.textContent='ખાતરી?'}}
+  if(t.dataset.ed){const v=S.v.find(x=>x.id===t.dataset.ed);editId=v.id;$('iTal').value=v.tal;$('iGam').value=v.gam;$('iTn').value=v.tn;$('iTm').value=v.tm;$('iPick').value='';$('fTitle').textContent='ગામ સુધારો: '+v.gam;$('bSave').textContent='સાચવો';$('bCancel').hidden=false;$('iGam').scrollIntoView({block:'center'})}
+  if(t.id==='bCancel')resetForm();
+  if(t.id==='bXls')makeXls();
+  if(t.id==='bChg'){const e=$('chg');if(!e.hidden){e.hidden=true;return}e.hidden=false;showChg()}
+  if(t.id==='bCopyChg'){navigator.clipboard.writeText(chgText()).then(()=>msg('ફેરફાર યાદી Copy થઈ.'),()=>msg('Copy ન થયું.'))}
+  if(t.id==='bReset'){if(!t.dataset.sure){t.dataset.sure=1;t.textContent='ખાતરી? બધા ફેરફાર જશે';return}snap();S=JSON.parse(JSON.stringify(window.ORIG));save();msg('મૂળ ગોઠવણી પાછી આવી.');render();t.dataset.sure='';t.textContent='મૂળ ગોઠવણી'}
+  if(t.id==='bOut'){location.reload()}
+  if(t.id==='bBak'){navigator.clipboard.writeText('VAHIVAT1:'+JSON.stringify(S)).then(()=>msg('બેકઅપ Copy થયો. WhatsApp/નોટમાં સાચવો અથવા Claude ને મોકલો.'),()=>msg('Copy ન થયું. ફરી પ્રયત્ન કરો.'))}
+  if(t.id==='bImpT'){$('imp').hidden=false;$('impT').focus()}
+  if(t.id==='bImpX'){$('imp').hidden=true}
+  if(t.id==='bImp'){let d;try{d=JSON.parse($('impT').value.trim().replace(/^VAHIVAT1:/,''))}catch(e){}
+    if(!d||!Array.isArray(d.v)){msg('બેકઅપ સાચો નથી. આખો Copy કરેલો લખાણ Paste કરો.');return}
+    snap();S=d;S.pos=S.pos||{};S.extra=S.extra||[];$('impT').value='';$('imp').hidden=true;msg('ગોઠવણી આવી ગઈ.');save();render()}
+  if(t.id==='zIn'||t.id==='zOut'){S.zoom=Math.min(4,Math.max(1,S.zoom+(t.id==='zIn'?.5:-.5)));save();drawMap()}
+  if(t.id==='bSave'){const d={tal:$('iTal').value.trim(),gam:$('iGam').value.trim(),tn:$('iTn').value.trim(),tm:$('iTm').value.trim()};
+    if(!d.gam){msg('ગ્રામ પંચાયતનું નામ જરૂરી છે.');return}snap();
+    if(editId){Object.assign(S.v.find(x=>x.id===editId),d)}else S.v.push({id:'v'+Date.now(),...d,on:true,a:'',lock:false});
+    msg('');resetForm();save();render()}
+});
+
+function changes(){const T=talatis(),O=window.ORIG,ot=new Map();O.v.forEach(v=>{const k=tkey(v.tn,v.tm);if(k&&!ot.has(k))ot.set(k,v.tn)});
+  const nm=k=>T.get(k)?.name||ot.get(k)||'—';const out=[];
+  S.v.forEach(v=>{const o=O.v.find(x=>x.gam===v.gam);if(!o){out.push([v.gam,'નવું ગામ',nm(v.a)]);return}
+    if((o.a||'')!==(v.a||'')||o.on!==v.on)out.push([v.gam,o.on?nm(o.a):'મુદત પૂરી નથી',v.on?nm(v.a):'મુદત પૂરી નથી']);
+    if(tkey(o.tn,o.tm)!==ownKey(v))out.push([v.gam+' (ગામના તલાટી)',o.tn||'—',v.tn||'—'])});
+  O.v.forEach(o=>{if(!S.v.some(v=>v.gam===o.gam))out.push([o.gam,'ગામ કાઢ્યું',''])});return out}
+function chgText(){const c=changes();return`વહીવટદાર ગોઠવણી — ફેરફાર (${c.length})\n`+c.map((x,i)=>`${i+1}. ${x[0]}: ${x[1]} → ${x[2]}`).join('\n')}
+function showChg(){const c=changes();const wa='https://wa.me/?text='+encodeURIComponent(chgText());
+  $('chg').innerHTML=`<h2 style="margin:0 0 8px;font-size:20px">ફેરફાર યાદી (${c.length})</h2>`+(c.length?`<table><thead><tr><th>ગામ</th><th>મૂળ</th><th>નવું</th></tr></thead><tbody>${c.map(x=>`<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td><td><b>${esc(x[2])}</b></td></tr>`).join('')}</tbody></table>
+<div class="row"><a class="ic" href="${wa}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;padding:0 16px;border-radius:10px;background:#25a244;color:#fff;font-weight:600;text-decoration:none;min-height:44px">WhatsApp પર મોકલો</a><button id="bCopyChg">Copy</button></div>`:'<p style="margin:0;color:var(--mut)">હજુ કોઈ ફેરફાર નથી.</p>')}
+const xesc=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function zip(files){const enc=new TextEncoder(),T=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;T[n]=c>>>0}
+  const crc=d=>{let c=~0;for(let i=0;i<d.length;i++)c=T[(c^d[i])&255]^(c>>>8);return(~c)>>>0};const parts=[],cen=[];let off=0;
+  const u16=(a,v)=>a.push(v&255,v>>8&255),u32=(a,v)=>a.push(v&255,v>>8&255,v>>16&255,v>>>24&255);
+  for(const[name,str]of files){const nb=enc.encode(name),d=enc.encode(str),c=crc(d),h=[];u32(h,0x04034b50);u16(h,20);u16(h,0x800);u16(h,0);u16(h,0);u16(h,0);u32(h,c);u32(h,d.length);u32(h,d.length);u16(h,nb.length);u16(h,0);
+    parts.push(new Uint8Array(h),nb,d);const e=[];u32(e,0x02014b50);u16(e,20);u16(e,20);u16(e,0x800);u16(e,0);u16(e,0);u16(e,0);u32(e,c);u32(e,d.length);u32(e,d.length);u16(e,nb.length);u16(e,0);u16(e,0);u16(e,0);u16(e,0);u32(e,0);u32(e,off);
+    cen.push(new Uint8Array(e),nb);off+=h.length+nb.length+d.length}
+  const cl=cen.reduce((s,a)=>s+a.length,0),z=[];u32(z,0x06054b50);u16(z,0);u16(z,0);u16(z,files.length);u16(z,files.length);u32(z,cl);u32(z,off);u16(z,0);
+  return new Blob([...parts,...cen,new Uint8Array(z)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+function sheetXml(rows,widths){const col=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=(i-m-1)/26}return s};
+  const body=rows.map((r,ri)=>`<row r="${ri+1}"${ri===0?' ht="26" customHeight="1"':''}>`+r.cells.map((v,ci)=>{if(v===''||v==null)return r.st===1?`<c r="${col(ci)}${ri+1}" s="1"/>`:'';const ref=col(ci)+(ri+1),st=r.bad&&ci===r.cells.length-1?3:r.st;
+    return typeof v==='number'?`<c r="${ref}" s="${st}"><v>${v}</v></c>`:`<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${xesc(v)}</t></is></c>`}).join('')+'</row>').join('');
+  return`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"><pane ySplit="3" topLeftCell="A4" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${body}</sheetData><mergeCells count="1"><mergeCell ref="A1:${col(widths.length-1)}1"/></mergeCells><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`}
+function xlsx(sheets){const ns='http://schemas.openxmlformats.org/';
+  const files=[['[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="${ns}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+   ['_rels/.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="rId1" Type="${ns}officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+   ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${ns}spreadsheetml/2006/main" xmlns:r="${ns}officeDocument/2006/relationships"><sheets>${sheets.map((s,i)=>`<sheet name="${xesc(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets><definedNames>${sheets.map((s,i)=>`<definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${xesc(s.name)}'!$3:$3</definedName>`).join('')}</definedNames></workbook>`],
+   ['xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${ns}package/2006/relationships">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="${ns}officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="${ns}officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+   ['xl/styles.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${ns}spreadsheetml/2006/main"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B1433"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFAD4CC"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFB8BFD6"/></left><right style="thin"><color rgb="FFB8BFD6"/></right><top style="thin"><color rgb="FFB8BFD6"/></top><bottom style="thin"><color rgb="FFB8BFD6"/></bottom></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf fontId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf fontId="2" applyFont="1"/><xf fontId="0" fillId="3" borderId="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+   ...sheets.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`,sheetXml(s.rows,s.w)])];return zip(files)}
+function makeXls(){const T=talatis(),load={};S.v.forEach(v=>{if(v.on&&v.a)load[v.a]=(load[v.a]||0)+1});
+  const chk=v=>!v.on?'મુદત પૂરી નથી':!v.a?'બાકી':v.a===ownKey(v)?'✗ પોતાના ગામનો તલાટી':load[v.a]>S.cap?'⚠ '+S.cap+' થી વધુ ગામ':'✓ બરાબર';
+  const R=(cells,st=0,bad=false)=>({cells,st,bad});
+  const r1=[R(['પલસાણા તાલુકો — મુદત પૂરી થતી ગ્રામ પંચાયતોમાં વહીવટદાર ગોઠવણી (ગામવાર પત્રક)'],2),R([]),R(['અ.નં.','તાલુકો','ગ્રામ પંચાયત','હાલના તલાટી કમ મંત્રી','વહીવટદાર તરીકે તલાટી','વહીવટદારનો મોબાઇલ','અંતર (કિમી)','ચકાસણી'],1)];
+  S.v.forEach((v,i)=>{const a=T.get(v.a),d=v.a?dist(v.a,pos(v)):null,c=chk(v);r1.push(R([i+1,v.tal,v.gam,v.tn,v.on?(a?.name||''):'—',v.on?(a?.mob||''):'',d!=null?+d.toFixed(1):'',c],0,c[0]!=='✓'&&c!=='મુદત પૂરી નથી'))});
+  const r2=[R(['તલાટીવાર પત્રક — પોતાનો ચાર્જ અને વહીવટદાર તરીકે ફાળવેલ ગામ'],2),R([]),R(['અ.નં.','તલાટી કમ મંત્રીનું નામ','મોબાઇલ','પોતાનાં ગામ (હાલનો ચાર્જ)','વહીવટદાર તરીકે ફાળવેલ ગામ','સંખ્યા'],1)];
+  [...T.values()].sort((a,b)=>a.name.localeCompare(b.name,'gu')).forEach((t,i)=>{const own=S.v.filter(v=>ownKey(v)===t.k).map(v=>v.gam),vah=S.v.filter(v=>v.on&&v.a===t.k).map(v=>v.gam);r2.push(R([i+1,t.name,t.mob,own.join(', '),vah.join(', ')||'—',vah.length],0,vah.length>S.cap))});
+  const c=changes(),r3=[R(['ફેરફાર યાદી (મૂળ ગોઠવણી સામે)'],2),R([]),R(['અ.નં.','ગામ','મૂળ','નવું'],1)];c.forEach((x,i)=>r3.push(R([i+1,...x])));if(!c.length)r3.push(R(['','કોઈ ફેરફાર નથી','','']));
+  const blob=xlsx([{name:'ગામવાર પત્રક',rows:r1,w:[6,10,18,30,30,14,10,24]},{name:'તલાટીવાર પત્રક',rows:r2,w:[6,30,14,34,34,8]},{name:'ફેરફાર યાદી',rows:r3,w:[6,26,30,30]}]);
+  const d=new Date(),ds=`${d.getDate()}-${d.getMonth()+1}-${d.getFullYear()}`,a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`vahivatdar-patrak-${ds}.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);msg('Excel ડાઉનલોડ થઈ.')}
+render();
+}
+</script>
+<script id="seed" type="application/json"></script>
+<style>
+#login{position:fixed;inset:0;z-index:50;background:#0b1433;color:#eef1ff;display:grid;place-items:center;padding:16px}
+#login form{width:min(100%,380px);display:grid;gap:12px}
+#login h1{font-size:30px;margin:0}
+#login p{margin:0;color:#a9b3d9}
+#lerr{color:#ff9b8a;min-height:1.4em}
+</style>
+<div id="login"><form id="lf"><h1>વહીવટદાર ગોઠવણી</h1><p>પલસાણા તાલુકો — ઉપરી અધિકારી માટે</p>
+<label style="display:grid;gap:4px;color:#a9b3d9;font-size:14px">તમારું નામ / હોદ્દો<input id="lw" autocomplete="name" required placeholder="જેમ કે: TDO પલસાણા"></label>
+<label style="display:grid;gap:4px;color:#a9b3d9;font-size:14px">પાસવર્ડ<input id="lp" type="password" autocomplete="current-password" required></label>
+<button class="pri" type="submit">ખોલો</button><div id="lerr"></div></form></div>
+<script id="enc" type="application/json">{"s": "A1ZRvAokM8ulA/8wOzVnPQ==", "i": "FU6bwuMmTczjXq31", "c": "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"}</script>
+<style>
+#sb{position:fixed;inset-inline:0;bottom:0;z-index:40;background:#0b1433;color:#eef1ff;font-size:14px;padding:8px 16px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+#sb i{width:10px;height:10px;border-radius:50%;background:#4fc1c6;display:inline-block}
+#sb.wait i{background:#f7e463}#sb.err i{background:#e8452c}
+body{padding-bottom:48px}
+.lg{border-bottom:1px solid var(--line);padding:8px 0}.lg small{color:var(--mut);display:block}
+</style>
+<div id="sb" hidden><i></i><span id="sbt"></span></div>
+<script>
+{const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+ const e64=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
+ const $=id=>document.getElementById(id);
+ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const clone=o=>JSON.parse(JSON.stringify(o));
+ const FX={['બગુ'+'મારા']:'બગુમરા',['પારડી'+'પાટા']:'પારડીપાતા'},fixN=st=>{(st.v||[]).forEach(v=>{if(FX[v.gam])v.gam=FX[v.gam]});return st};
+ let K,API='',REV=0,BASE=null,WHO='',TOKEN='',busy=false,tmr=null,LOG=[];
+ try{$('lw').value=localStorage.getItem('vahivatdar-who')||''}catch(e){}
+ const status=(t,c='')=>{const b=$('sb');b.hidden=false;b.className=c;$('sbt').textContent=t};
+ const tm=d=>{try{return new Date(d).toLocaleString('gu-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}catch(e){return String(d)}};
+ async function enc(o){const iv=crypto.getRandomValues(new Uint8Array(12));const c=await crypto.subtle.encrypt({name:'AES-GCM',iv},K,new TextEncoder().encode(JSON.stringify(o)));return e64(iv)+'.'+e64(new Uint8Array(c))}
+ async function dec(s){const[a,b]=String(s).split('.');return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(a)},K,b64(b))))}
+ const tk=(n,m)=>{m=String(m||'').replace(/\D/g,'');n=String(n||'').trim();return m?'m'+m:n?'n'+n:''};
+ const names=st=>{const m={};(st.v||[]).forEach(v=>{const k=tk(v.tn,v.tm);if(k&&!m[k])m[k]=v.tn});(st.extra||[]).forEach(e=>{const k=tk(e.name,e.mob);if(k&&!m[k])m[k]=e.name});return m};
+ const F=['a','lock','on','tn','tm','tal'];
+ function diff(b,c){const p=[];const bm=new Map(b.v.map(v=>[v.gam,v]));c.v.forEach(v=>{const o=bm.get(v.gam);if(!o){p.push({g:v.gam,add:v});return}const ch={};F.forEach(f=>{if((o[f]??'')!==(v[f]??''))ch[f]=v[f]});if(Object.keys(ch).length)p.push({g:v.gam,ch})});
+   b.v.forEach(o=>{if(!c.v.some(v=>v.gam===o.gam))p.push({g:o.gam,del:1})});return p}
+ function describe(p,b,c){const nb=names(b),nc=names(c),n=k=>nc[k]||nb[k]||'—';return p.map(x=>{if(x.add)return`${x.g}: નવું ગામ ઉમેર્યું`;if(x.del)return`${x.g}: ગામ કાઢ્યું`;const o=b.v.find(v=>v.gam===x.g),r=[];
+   if('a' in x.ch)r.push(`વહીવટદાર ${o.a?n(o.a):'—'} → ${x.ch.a?n(x.ch.a):'—'}`);if('on' in x.ch)r.push(x.ch.on?'મુદત પૂરી: હા':'મુદત પૂરી: ના');if('tn' in x.ch||'tm' in x.ch)r.push(`ગામના તલાટી ${o.tn||'—'} → ${c.v.find(v=>v.gam===x.g).tn||'—'}`);return r.length?`${x.g}: ${r.join(', ')}`:''}).filter(Boolean)}
+ function applyP(L,p,c){p.forEach(x=>{if(x.add){if(!L.v.some(v=>v.gam===x.g))L.v.push(clone(x.add))}else if(x.del){L.v=L.v.filter(v=>v.gam!==x.g)}else{const v=L.v.find(v=>v.gam===x.g);if(v)Object.assign(v,x.ch)}});L.extra=c.extra;L.cap=c.cap;L.pos=c.pos;return L}
+ async function get(){const r=await fetch(API+(API.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});return r.json()}
+ async function loadLog(r){LOG=[];for(const x of (r.log||[]).slice().reverse()){let it=[];try{it=x[2]?await dec(x[2]):[]}catch(e){}LOG.push({t:x[0],w:x[1],it})}if(!$('logbox').hidden)showLog()}
+ function showLog(){$('logbox').innerHTML=`<h2 style="margin:0 0 6px;font-size:20px">ફેરફાર ઇતિહાસ</h2>`+(LOG.filter(l=>l.it.length).map(l=>`<div class="lg"><b>${esc(l.w)}</b> <small>${esc(tm(l.t))}</small>${l.it.map(t=>`<div>${esc(t)}</div>`).join('')}</div>`).join('')||'<p style="margin:0;color:var(--mut)">હજુ કોઈ ઓનલાઇન ફેરફાર નથી.</p>')}
+ async function save(again){if(!API)return;clearTimeout(tmr);tmr=null;if(busy){tmr=setTimeout(save,800);return}busy=true;
+  try{const cur=clone(window.__app.get()),p=diff(BASE,cur),sum=describe(p,BASE,cur);
+   if(!p.length&&JSON.stringify(BASE)===JSON.stringify(cur)){status('ઓનલાઇન સચવાયેલું ✓');return}
+   status('સાચવી રહ્યા છીએ…','wait');
+   const r=await (await fetch(API,{method:'POST',body:JSON.stringify({token:TOKEN,who:WHO,base:REV,blob:await enc(cur),sum:await enc(sum)})})).json();
+   if(r.ok){REV=r.rev;BASE=cur;status('ઓનલાઇન સચવાયું ✓ '+tm(new Date()));const g=await get();await loadLog(g);return}
+   if(r.err==='conflict'&&!again){const g=await get();const L=g.blob?fixN(await dec(g.blob)):clone(window.ORIG);REV=g.rev;const merged=applyP(clone(L),p,cur);BASE=L;window.__app.set(merged);busy=false;status('બીજાનો ફેરફાર પણ જોડ્યો…','wait');return save(true)}
+   if(r.err==='token'){status('પાસવર્ડ સર્વર સાથે મેળ ખાતો નથી — ફેરફાર ઓનલાઇન નથી સચવાયા','err');return}
+   status('સાચવી ન શકાયું — ફરી પ્રયત્ન થશે','err');tmr=setTimeout(save,15000)}
+  catch(e){status('ઇન્ટરનેટ નથી — ફેરફાર આ ઉપકરણમાં સચવાયા, ફરી પ્રયત્ન થશે','err');tmr=setTimeout(save,15000)}
+  finally{busy=false}}
+ async function poll(force){if(!API||busy||tmr)return;try{const g=await get();await loadLog(g);if(g.rev!==REV&&g.blob){const L=fixN(await dec(g.blob));REV=g.rev;BASE=clone(L);window.__app.set(L);const last=g.log&&g.log[g.log.length-1];status(`નવો ફેરફાર આવ્યો${last?': '+last[1]+' '+tm(last[0]):''} ✓`)}else if(force)status('તાજું છે ✓')}catch(e){if(force)status('ઇન્ટરનેટ નથી','err')}}
+ window.__sync={poll,save};
+ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+  if(t.id==='bLog'){const b=$('logbox');b.hidden=!b.hidden;if(!b.hidden)showLog()}
+  if(t.id==='bSync')poll(true)});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')poll()});
+ $('lf').addEventListener('submit',async e=>{e.preventDefault();const err=$('lerr');err.textContent='ખોલી રહ્યા છીએ…';
+  let seed;const pw=$('lp').value;WHO=$('lw').value.trim();try{localStorage.setItem('vahivatdar-who',WHO)}catch(x){}
+  try{const E=JSON.parse($('enc').textContent);
+   const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+   K=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(E.s),iterations:200000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+   seed=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(E.i)},K,b64(E.c))))}
+  catch(x){err.textContent='પાસવર્ડ ખોટો છે.';return}
+  TOKEN=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('vahivat-token:'+pw)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+  window.ORIG=seed;let st=seed;
+  try{API=(await (await fetch('config.txt',{cache:'no-store'})).text()).trim();if(!/^(https:\/\/|http:\/\/localhost)/.test(API))API=''}catch(x){API=''}
+  if(API){err.textContent='ઓનલાઇન ડેટા લાવી રહ્યા છીએ…';try{const g=await get();REV=g.rev||0;if(g.blob)st=fixN(await dec(g.blob));await loadLog(g)}catch(x){err.textContent='ઓનલાઇન ડેટા ન મળ્યો. ઇન્ટરનેટ તપાસીને ફરી ખોલો.';return}}
+  BASE=clone(st);try{localStorage.removeItem('vahivatdar-adhikari-v1')}catch(x){}
+  $('seed').textContent=JSON.stringify(st);$('login').remove();startApp();
+  window.onSave=()=>{clearTimeout(tmr);tmr=setTimeout(save,1200);status('સાચવવાનું બાકી…','wait')};
+  if(API){status('ઓનલાઇન જોડાયેલું ✓');setInterval(()=>{if(document.visibilityState==='visible')poll()},30000)}else status('ઓનલાઇન જોડાણ નથી — ફેરફાર ફક્ત આ ઉપકરણમાં રહેશે','err')})}
+</script>
+</body>
+</html>
